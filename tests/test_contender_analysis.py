@@ -14,10 +14,14 @@ from archive_tournament_results import (
 )
 from ncaa_selection_app import (
     archived_ranking_path,
+    build_bubble_figure,
+    build_bubble_highlight_summary,
     build_contender_match_rows,
     build_contender_profile_interpretation,
     build_contender_profile_rows,
     build_contender_rate_figure,
+    build_conference_projection_figure,
+    conference_selection_from_click,
 )
 
 
@@ -330,6 +334,147 @@ class ContenderMatchTests(unittest.TestCase):
             matches[1]["Archetype_Fit"],
         )
         self.assertEqual(matches[0]["Win_Pct"], "80.0%")
+
+
+class SelectionBoardChartTests(unittest.TestCase):
+    def test_conference_projection_chart_uses_projected_counts(self):
+        summary = pd.DataFrame([
+            {"Conference": "Alpha", "Projected_Teams": 2},
+            {"Conference": "Beta", "Projected_Teams": 0},
+            {"Conference": "Gamma", "Projected_Teams": 1},
+            {"Conference": "Delta", "Projected_Teams": 1},
+        ])
+
+        figure = build_conference_projection_figure(summary)
+
+        self.assertEqual(list(figure.data[0].y), ["Alpha", "All others"])
+        self.assertEqual(list(figure.data[0].x), [2, 1])
+        self.assertEqual(
+            list(figure.data[0].customdata[:, 0]),
+            [
+                "One conference",
+                "2 single-bid conferences, each with 1 projected team",
+            ],
+        )
+
+    def test_all_others_highlights_teams_from_every_single_bid_conference(self):
+        summary = pd.DataFrame([
+            {"Conference": "Alpha", "Projected_Teams": 2},
+            {"Conference": "Beta", "Projected_Teams": 1},
+            {"Conference": "Gamma", "Projected_Teams": 1},
+            {"Conference": "Epsilon", "Projected_Teams": 0},
+        ])
+        board = pd.DataFrame([
+            {
+                "Team": "Alpha Team",
+                "Conference": "Alpha",
+                "Overall_Rank": 1,
+                "Colley_Rank": 4,
+                "Selection_Score": 10.0,
+                "Status": "At-Large",
+                "Passes_Conf_Gate": True,
+                "Passes_Road_Gate": True,
+                "Projected_Seed": 5,
+            },
+            {
+                "Team": "Beta Team",
+                "Conference": "Beta",
+                "Overall_Rank": 25,
+                "Colley_Rank": 25,
+                "Selection_Score": 0.0,
+                "Status": "Out",
+                "Passes_Conf_Gate": True,
+                "Passes_Road_Gate": True,
+                "Projected_Seed": float("nan"),
+            },
+            {
+                "Team": "Gamma Team",
+                "Conference": "Gamma",
+                "Overall_Rank": 30,
+                "Colley_Rank": 30,
+                "Selection_Score": -1.0,
+                "Status": "Out",
+                "Passes_Conf_Gate": True,
+                "Passes_Road_Gate": True,
+                "Projected_Seed": float("nan"),
+            },
+            {
+                "Team": "Epsilon Team",
+                "Conference": "Epsilon",
+                "Overall_Rank": 40,
+                "Colley_Rank": 40,
+                "Selection_Score": -2.0,
+                "Status": "Out",
+                "Passes_Conf_Gate": True,
+                "Passes_Road_Gate": True,
+                "Projected_Seed": float("nan"),
+            },
+        ])
+
+        selected_conferences = conference_selection_from_click(
+            {"points": [{"y": "All others"}]},
+            summary,
+        )
+        figure = build_bubble_figure(board, selected_conferences)
+        out_traces = [trace for trace in figure.data if trace.name == "Out"]
+        at_large_trace = next(
+            trace for trace in figure.data if trace.name == "At-Large"
+        )
+
+        self.assertEqual(selected_conferences, ["Beta", "Gamma"])
+        self.assertEqual(at_large_trace.marker.opacity, 0.12)
+        self.assertEqual(len(out_traces), 2)
+        selected_out_trace = next(trace for trace in out_traces if trace.hoverinfo is None)
+        muted_out_trace = next(trace for trace in out_traces if trace.hoverinfo == "skip")
+        self.assertEqual(list(selected_out_trace.customdata[:, 0]), ["Beta Team", "Gamma Team"])
+        self.assertEqual(list(muted_out_trace.customdata[:, 0]), ["Epsilon Team"])
+        self.assertEqual(
+            build_bubble_highlight_summary(board, selected_conferences),
+            "Highlighting 2 teams from All others (2 conferences); "
+            "0 projected teams in the field.",
+        )
+
+    def test_bubble_plot_highlights_conference_and_keeps_cutoff(self):
+        board = pd.DataFrame([
+            {
+                "Team": "Alpha Team",
+                "Conference": "Alpha",
+                "Overall_Rank": 1,
+                "Colley_Rank": 4,
+                "Selection_Score": 10.0,
+                "Status": "At-Large",
+                "Passes_Conf_Gate": True,
+                "Passes_Road_Gate": True,
+                "Projected_Seed": 5,
+            },
+            {
+                "Team": "Beta Team",
+                "Conference": "Beta",
+                "Overall_Rank": 25,
+                "Colley_Rank": 25,
+                "Selection_Score": 0.0,
+                "Status": "Out",
+                "Passes_Conf_Gate": True,
+                "Passes_Road_Gate": True,
+                "Projected_Seed": float("nan"),
+            },
+        ])
+
+        figure = build_bubble_figure(board, ["Alpha"])
+        traces = {trace.name: trace for trace in figure.data}
+
+        self.assertEqual(traces["At-Large"].marker.opacity, 1.0)
+        self.assertEqual(traces["Out"].marker.opacity, 0.12)
+        self.assertEqual(traces["Out"].hoverinfo, "skip")
+        unfiltered_figure = build_bubble_figure(board)
+        self.assertTrue(
+            all(trace.hoverinfo is None for trace in unfiltered_figure.data)
+        )
+        self.assertEqual(figure.layout.shapes[0].y0, 10.0)
+        self.assertEqual(
+            build_bubble_highlight_summary(board, ["Alpha"]),
+            "Highlighting 1 team from Alpha; 1 projected team in the field.",
+        )
 
 
 if __name__ == "__main__":

@@ -52,13 +52,18 @@ server with `Ctrl+C`.
   for the selected season. Projection mode requires an internet connection and
   uses current Colley ratings and venue; it does not project game scores or
   unknown conference tournament brackets.
+- The **Selection Board** tab compares projected field counts by conference
+  with each team's Selection Score and Colley rank. Conferences with one
+  projected team are grouped into an **All others** bar. Click a bar to
+  highlight the corresponding teams in the bubble plot; other teams remain
+  visible but their tooltips are suppressed while a selection is active. The
+  dashed line marks the lowest selected at-large score. Auto-bids qualify
+  separately and may fall below it.
 - The **Insights** tab breaks down a team's completed-game résumé by opponent
-  tier, location, or conference status, plots Selection Score against Colley
-  rank, and shows a weekly Colley-rating trend recalculated from results through
-  each snapshot. Its dashed line marks the lowest selected at-large score;
-  auto-bids qualify separately and may fall below it. These views explain the
-  current model output and do not change selection scoring; the trend is
-  descriptive, not a validated end-of-season prediction.
+  tier, location, or conference status, and shows a weekly Colley-rating trend
+  recalculated from results through each snapshot. The trend is descriptive,
+  not a validated end-of-season prediction. These views explain current model
+  output and do not change selection scoring.
 - The projected field is 68 teams through 2025–26 and 76 teams from 2026–27
   onward.
 

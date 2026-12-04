@@ -9,7 +9,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Sequence
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -934,6 +934,104 @@ def build_conference_summary(board: pd.DataFrame) -> pd.DataFrame:
     ).reset_index(drop=True)
 
 
+def build_conference_projection_figure(conference_summary: pd.DataFrame):
+    if conference_summary.empty:
+        projected = pd.DataFrame(
+            columns=["Conference", "Projected_Teams", "Hover_Detail"]
+        )
+    else:
+        projected = conference_summary[
+            conference_summary["Projected_Teams"] > 0
+        ].copy()
+    single_bid_conferences = projected[
+        projected["Projected_Teams"] == 1
+    ]
+    projected = projected[projected["Projected_Teams"] > 1].copy()
+    projected["Hover_Detail"] = "One conference"
+    if not single_bid_conferences.empty:
+        projected = pd.concat(
+            [
+                projected,
+                pd.DataFrame([{
+                    "Conference": "All others",
+                    "Projected_Teams": 1,
+                    "Hover_Detail": (
+                        f"{len(single_bid_conferences)} single-bid "
+                        f"conference{'s' if len(single_bid_conferences) != 1 else ''}, "
+                        "each with 1 projected team"
+                    ),
+                }]),
+            ],
+            ignore_index=True,
+        )
+    figure = go.Figure()
+    if projected.empty:
+        figure.add_annotation(
+            text="No projected conference teams are available.",
+            x=0.5,
+            y=0.5,
+            xref="paper",
+            yref="paper",
+            showarrow=False,
+        )
+    else:
+        figure.add_trace(
+            go.Bar(
+                x=projected["Projected_Teams"],
+                y=projected["Conference"],
+                orientation="h",
+                marker={"color": "#2864dc"},
+                customdata=projected[["Hover_Detail"]].to_numpy(),
+                hovertemplate=(
+                    "<b>%{y}</b><br>Projected teams: %{x}"
+                    "<br>%{customdata[0]}"
+                    "<br>Click to highlight in the bubble plot"
+                    "<extra></extra>"
+                ),
+            )
+        )
+    figure.update_layout(
+        height=650,
+        margin={"l": 160, "r": 18, "t": 16, "b": 42},
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#ffffff",
+        font={"family": "-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif", "color": "#53627a"},
+        showlegend=False,
+        clickmode="event",
+        uirevision="conference-projection-chart",
+    )
+    figure.update_xaxes(
+        title="Projected teams",
+        dtick=1,
+        showgrid=True,
+        gridcolor="#edf0f4",
+        zeroline=False,
+    )
+    figure.update_yaxes(
+        title=None,
+        categoryorder="total ascending",
+        tickfont={"size": 9},
+        showgrid=False,
+    )
+    return figure
+
+
+def conference_selection_from_click(click_data, conference_summary):
+    if not click_data or not click_data.get("points"):
+        return None
+    conference = click_data["points"][0].get("y")
+    if not isinstance(conference, str):
+        return None
+    if conference == "All others":
+        if conference_summary.empty:
+            return []
+        return conference_summary.loc[
+            conference_summary["Projected_Teams"] == 1,
+            "Conference",
+        ].tolist()
+    return [conference]
+
+
 def build_team_resume_breakdown(
     team_name: Optional[str],
     grouping: str,
@@ -1036,7 +1134,10 @@ def build_team_resume_breakdown(
     return records, f"{team_name} · {summary}"
 
 
-def build_bubble_figure(board: pd.DataFrame):
+def build_bubble_figure(
+    board: pd.DataFrame,
+    selected_conferences: Optional[Sequence[str]] = None,
+):
     figure = go.Figure()
     status_colors = {
         "At-Large": "#31936b",
@@ -1049,18 +1150,48 @@ def build_bubble_figure(board: pd.DataFrame):
         teams = board[board["Status"] == status]
         if teams.empty:
             continue
-        custom_data = teams[
-            ["Team", "Conference", "Overall_Rank", "Passes_Conf_Gate", "Passes_Road_Gate"]
-        ].to_numpy()
-        figure.add_trace(
-            go.Scatter(
-                x=teams["Colley_Rank"],
-                y=teams["Selection_Score"],
+        if selected_conferences:
+            is_selected = teams["Conference"].isin(selected_conferences)
+            plotted_groups = [
+                (teams.loc[~is_selected], False, not bool(is_selected.any())),
+                (teams.loc[is_selected], True, True),
+            ]
+        else:
+            plotted_groups = [(teams, None, True)]
+
+        for plotted_teams, is_highlighted, show_legend in plotted_groups:
+            if plotted_teams.empty:
+                continue
+            custom_data = plotted_teams[
+                [
+                    "Team",
+                    "Conference",
+                    "Overall_Rank",
+                    "Passes_Conf_Gate",
+                    "Passes_Road_Gate",
+                ]
+            ].to_numpy()
+            trace = go.Scatter(
+                x=plotted_teams["Colley_Rank"],
+                y=plotted_teams["Selection_Score"],
                 mode="markers",
                 name=status,
-                marker={"color": color, "size": 8, "opacity": 0.82},
+                showlegend=show_legend,
+                marker={
+                    "color": color,
+                    "size": 12 if is_highlighted else 8,
+                    "opacity": (
+                        0.82
+                        if is_highlighted is None
+                        else 1.0 if is_highlighted else 0.12
+                    ),
+                },
                 customdata=custom_data,
-                hovertemplate=(
+            )
+            if is_highlighted is False:
+                trace.hoverinfo = "skip"
+            else:
+                trace.hovertemplate = (
                     "<b>%{customdata[0]}</b> (%{customdata[1]})"
                     "<br>Overall rank #%{customdata[2]}"
                     "<br>Colley rank #%{x}"
@@ -1068,9 +1199,8 @@ def build_bubble_figure(board: pd.DataFrame):
                     "<br>Conference gate: %{customdata[3]}"
                     "<br>Road gate: %{customdata[4]}"
                     "<extra></extra>"
-                ),
-            )
-        )
+                )
+            figure.add_trace(trace)
 
     at_large_teams = board[board["Status"] == "At-Large"]
     if not at_large_teams.empty:
@@ -1113,6 +1243,31 @@ def build_bubble_figure(board: pd.DataFrame):
         zeroline=False,
     )
     return figure
+
+
+def build_bubble_highlight_summary(
+    board: pd.DataFrame,
+    selected_conferences: Optional[Sequence[str]],
+) -> str:
+    if not selected_conferences:
+        return "Click a conference bar to highlight its teams; all teams are currently shown."
+    teams = board[board["Conference"].isin(selected_conferences)]
+    if teams.empty:
+        return "No current teams from the selected conference group are available."
+    projected_count = int(teams["Projected_Seed"].notna().sum())
+    group_label = (
+        selected_conferences[0]
+        if len(selected_conferences) == 1
+        else f"All others ({len(selected_conferences)} conferences)"
+    )
+    team_label = "team" if len(teams) == 1 else "teams"
+    projected_label = (
+        "projected team" if projected_count == 1 else "projected teams"
+    )
+    return (
+        f"Highlighting {len(teams)} {team_label} from {group_label}; "
+        f"{projected_count} {projected_label} in the field."
+    )
 
 
 def build_bubble_cutoff_summary(board: pd.DataFrame) -> str:
@@ -2086,6 +2241,7 @@ app.layout = html.Div(
             className="main-content",
             children=[
                 dcc.Store(id="board-revision", data=CURRENT_BOARD_REVISION),
+                dcc.Store(id="bubble-conference-selection", data=None),
                 html.Section(
                     className="stats-grid",
                     children=[
@@ -2134,7 +2290,7 @@ app.layout = html.Div(
                                     children=[
                                         html.Summary(
                                             className="conference-summary-heading",
-                                            children="Projected teams by conference",
+                                            children="Conference details table",
                                         ),
                                         html.Div(
                                             className="conference-summary-table-wrap",
@@ -2202,6 +2358,83 @@ app.layout = html.Div(
                                                 {"if": {"column_id": "Conference"}, "fontWeight": "700", "color": "#16243a"},
                                                 {"if": {"column_id": "Projected_Teams"}, "fontWeight": "700", "color": "#2864dc"},
                                             ],
+                                                ),
+                                            ],
+                                        ),
+                                    ],
+                                ),
+                                html.Div(
+                                    className="selection-analysis-grid",
+                                    children=[
+                                        html.Div(
+                                            className="insight-card selection-analysis-card",
+                                            children=[
+                                                html.Div(
+                                                    className="insight-card-heading",
+                                                    children=[
+                                                        html.H3("Projected teams by conference"),
+                                                        html.P(
+                                                            "Single-bid conferences are grouped as All others. Click a bar to highlight those teams in the bubble plot.",
+                                                            className="section-description",
+                                                        ),
+                                                    ],
+                                                ),
+                                                dcc.Graph(
+                                                    id="conference-projection-chart",
+                                                    figure=build_conference_projection_figure(
+                                                        CURRENT_CONFERENCE_SUMMARY
+                                                    ),
+                                                    style={"height": "650px"},
+                                                    config={"displayModeBar": False, "responsive": True},
+                                                ),
+                                            ],
+                                        ),
+                                        html.Div(
+                                            className="insight-card selection-analysis-card",
+                                            children=[
+                                                html.Div(
+                                                    className="insight-card-heading",
+                                                    children=[
+                                                        html.H3("At-large bubble"),
+                                                        html.P(
+                                                            "See each team's Selection Score and Colley rank relative to the at-large cutoff.",
+                                                            className="section-description",
+                                                        ),
+                                                    ],
+                                                ),
+                                                html.P(
+                                                    "The dashed line is the lowest selected at-large score. Auto-bids qualify separately and may fall below it.",
+                                                    className="insight-note",
+                                                ),
+                                                html.Div(
+                                                    id="bubble-cutoff-summary",
+                                                    className="cutoff-summary",
+                                                    children=build_bubble_cutoff_summary(CURRENT_BOARD),
+                                                ),
+                                                html.Div(
+                                                    className="bubble-highlight-controls",
+                                                    children=[
+                                                        html.Div(
+                                                            id="bubble-highlight-summary",
+                                                            className="bubble-highlight-summary",
+                                                            children=build_bubble_highlight_summary(
+                                                                CURRENT_BOARD,
+                                                                None,
+                                                            ),
+                                                        ),
+                                                        html.Button(
+                                                            "Clear highlight",
+                                                            id="clear-conference-highlight",
+                                                            n_clicks=0,
+                                                            className="clear-conference-highlight",
+                                                        ),
+                                                    ],
+                                                ),
+                                                dcc.Graph(
+                                                    id="bubble-chart",
+                                                    figure=build_bubble_figure(CURRENT_BOARD),
+                                                    style={"height": "450px"},
+                                                    config={"displayModeBar": False, "responsive": True},
                                                 ),
                                             ],
                                         ),
@@ -2606,6 +2839,7 @@ app.layout = html.Div(
                                                                         dcc.Graph(
                                                                             id="team-trajectory-chart",
                                                                             figure=INSIGHT_TRAJECTORY_FIGURE,
+                                                                            style={"height": "360px"},
                                                                             config={"displayModeBar": False, "responsive": True},
                                                                         ),
                                                                     ],
@@ -2673,37 +2907,6 @@ app.layout = html.Div(
                                                         ),
                                                     ],
                                                 ),
-                                                html.Div(
-                                                    className="insight-card",
-                                                    children=[
-                                                        html.Div(
-                                                            className="insight-card-heading",
-                                                            children=[
-                                                                html.H3("At-large bubble"),
-                                                                html.P(
-                                                                    "Compare Selection Score with Colley rank and see the current at-large cutoff.",
-                                                                    className="section-description",
-                                                                ),
-                                                            ],
-                                                        ),
-                                                        html.P(
-                                                            "Each dot is a team. The dashed line marks the lowest selected at-large score. "
-                                                            "Auto-bids qualify separately and may fall below it.",
-                                                            className="insight-note",
-                                                        ),
-                                                        html.Div(
-                                                            id="bubble-cutoff-summary",
-                                                            className="cutoff-summary",
-                                                            children=build_bubble_cutoff_summary(CURRENT_BOARD),
-                                                        ),
-                                                        dcc.Graph(
-                                                            id="bubble-chart",
-                                                            figure=build_bubble_figure(CURRENT_BOARD),
-                                                            style={"height": "450px"},
-                                                            config={"displayModeBar": False, "responsive": True},
-                                                        ),
-                                                    ],
-                                                ),
                                             ],
                                         ),
                                     ],
@@ -2755,6 +2958,7 @@ app.layout = html.Div(
     Output("leaderboard-table", "columns"),
     Output("leaderboard-table", "sort_by"),
     Output("conference-summary-table", "data"),
+    Output("conference-projection-chart", "figure"),
     Output("conf-filter", "options"),
     Output("fetch-status", "children"),
     Output("teams-tracked-count", "children"),
@@ -2763,7 +2967,6 @@ app.layout = html.Div(
     Output("resume-team-select", "options"),
     Output("resume-team-select", "value"),
     Output("bubble-cutoff-summary", "children"),
-    Output("bubble-chart", "figure"),
     Output("board-revision", "data"),
     Input("status-filter", "value"),
     Input("conf-filter", "value"),
@@ -2939,6 +3142,7 @@ def update_dashboard(
         table_columns,
         sort_by,
         CURRENT_CONFERENCE_SUMMARY.to_dict("records"),
+        build_conference_projection_figure(CURRENT_CONFERENCE_SUMMARY),
         conf_options,
         status_msg,
         f"{len(CURRENT_BOARD):,}",
@@ -2947,8 +3151,41 @@ def update_dashboard(
         insight_team_options,
         selected_insight_team,
         build_bubble_cutoff_summary(CURRENT_BOARD),
-        build_bubble_figure(CURRENT_BOARD),
         CURRENT_BOARD_REVISION,
+    )
+
+
+@app.callback(
+    Output("bubble-conference-selection", "data"),
+    Input("conference-projection-chart", "clickData"),
+    Input("clear-conference-highlight", "n_clicks"),
+    prevent_initial_call=True,
+)
+def select_bubble_conference(click_data, _clear_clicks):
+    if ctx.triggered_id == "clear-conference-highlight":
+        return None
+    return conference_selection_from_click(
+        click_data,
+        CURRENT_CONFERENCE_SUMMARY,
+    )
+
+
+@app.callback(
+    Output("bubble-chart", "figure"),
+    Output("bubble-highlight-summary", "children"),
+    Input("bubble-conference-selection", "data"),
+    Input("board-revision", "data"),
+)
+def update_bubble_highlight(selected_conferences, _board_revision):
+    available_conferences = set(CURRENT_BOARD["Conference"].dropna())
+    selected_conferences = [
+        conference
+        for conference in (selected_conferences or [])
+        if conference in available_conferences
+    ] or None
+    return (
+        build_bubble_figure(CURRENT_BOARD, selected_conferences),
+        build_bubble_highlight_summary(CURRENT_BOARD, selected_conferences),
     )
 
 

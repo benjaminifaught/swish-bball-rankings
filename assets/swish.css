@@ -385,9 +385,58 @@ body {
 
 .insights-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 16px;
+}
+
+.selection-analysis-grid {
+  display: grid;
   grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.3fr);
   align-items: stretch;
   gap: 16px;
+  margin: 20px 0;
+}
+
+.selection-analysis-card {
+  min-width: 0;
+}
+
+.bubble-highlight-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.bubble-highlight-summary {
+  color: #53627a;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.clear-conference-highlight {
+  flex: 0 0 auto;
+  padding: 8px 11px;
+  border: 1px solid #dfe5ee;
+  border-radius: 7px;
+  background: #fff;
+  color: #53627a;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.clear-conference-highlight:hover {
+  border-color: #b7c8e3;
+  background: #f8faff;
+}
+
+.clear-conference-highlight:focus-visible {
+  outline: 3px solid rgb(40 100 220 / 20%);
+  outline-offset: 2px;
 }
 
 .trajectory-card {
@@ -784,6 +833,10 @@ body {
 
 @media (max-width: 700px) {
   .insights-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .selection-analysis-grid {
     grid-template-columns: 1fr;
   }
 
