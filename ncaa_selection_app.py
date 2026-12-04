@@ -2699,6 +2699,7 @@ app.layout = html.Div(
                                                         dcc.Graph(
                                                             id="bubble-chart",
                                                             figure=build_bubble_figure(CURRENT_BOARD),
+                                                            style={"height": "450px"},
                                                             config={"displayModeBar": False, "responsive": True},
                                                         ),
                                                     ],

@@ -386,7 +386,7 @@ body {
 .insights-grid {
   display: grid;
   grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.3fr);
-  align-items: start;
+  align-items: stretch;
   gap: 16px;
 }
 
