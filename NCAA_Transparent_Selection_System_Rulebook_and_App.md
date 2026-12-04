@@ -48,7 +48,7 @@ Conference Dominance Bonus (Locked at Regular-Season End): 0 or 1 Conference Los
 
 2. Field Selection (68 Teams): The 31 automatic qualifiers enter first, followed by the top 37 eligible at-large teams on the leaderboard.
 
-3. True Seed Lines: All 68 selected teams are ordered 1 through 68 strictly by Total Selection Score. Strong mid-major champions earn top seeds, while low-major champions naturally slot onto the 15/16 lines. The lowest four auto-bids play in the First Four.
+3. True Seed Lines: All selected teams are ordered by Total Selection Score. Strong mid-major champions earn top seeds, while low-major champions naturally slot onto the 15/16 lines. The eight lowest-ranked teams in the selected field play in four First Four games.
 
 4. One-Seed Intra-Conference Shift: Teams are placed into four regions via the S-curve. If two teams from the same conference are scheduled to meet in the Round of 64 or Round of 32, the lower-ranked team shifts up or down one seed line (swapping with an adjacent team) to prevent an early conference rematch.
 

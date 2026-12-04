@@ -52,8 +52,50 @@ server with `Ctrl+C`.
   for the selected season. Projection mode requires an internet connection and
   uses current Colley ratings and venue; it does not project game scores or
   unknown conference tournament brackets.
+- The **Insights** tab breaks down a team's completed-game résumé by opponent
+  tier, location, or conference status, plots Selection Score against Colley
+  rank, and shows a weekly Colley-rating trend recalculated from results through
+  each snapshot. Its dashed line marks the lowest selected at-large score;
+  auto-bids qualify separately and may fall below it. These views explain the
+  current model output and do not change selection scoring; the trend is
+  descriptive, not a validated end-of-season prediction.
 - The projected field is 68 teams through 2025–26 and 76 teams from 2026–27
   onward.
 
 To start fresh with data, remove the local `teams.csv` and `games.csv` files and
 fetch the desired season from the app.
+
+## Local historical archive
+
+Run the following to archive the top 200 SWISH-ranked teams for the 16 most
+recently completed seasons (2010–11 through 2025–26 as of this update):
+
+```sh
+python archive_rankings.py
+python archive_tournament_results.py
+```
+
+Season data is written under `data/archive/<season>/` and is ignored by Git.
+Each season folder contains the full team and game inputs used to calculate the
+ranking, a `top200.csv` snapshot, metadata, and NCAA postseason games and
+outcomes. The second command fetches tournament results from ESPN and
+supplements known missing preliminary/forfeit records from the NCAA scoreboard.
+It marks the cancelled 2019–20 tournament as unobserved rather than as teams
+missing the field. The **Title Archetype** tab uses these files to compare
+pre-tournament profiles, show advancement rates by SWISH rank band, and rank
+current-season teams by similarity to the historical Final Four+ profile. Its
+0–100 fit score is based on the equally weighted average absolute
+standard-deviation gap from Final Four+ medians across SWISH rank, Selection
+Score, Colley rank, Colley SOS, and win percentage; feature scales come from
+archived top-200 team-seasons. It measures profile similarity, not title
+probability or causation. In plain language, the archetype describes a strong
+pre-tournament résumé: high SWISH and Colley rankings, a strong Selection Score,
+schedule strength, and win rate. These historical medians are overlapping
+signals, not required cutoffs or a causal recipe. The archive does not include
+roster or playing-style attributes, so the analysis does not claim that factors
+such as size, shooting, defense, or depth define a contender.
+
+Completed ranking seasons are skipped on reruns; use `--force` to refresh them.
+Use `--start-season` and `--season-count` to select a different completed
+range. Tournament outcomes can also be refreshed with the season options and
+`--force`.
